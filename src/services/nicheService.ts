@@ -76,57 +76,52 @@ export const nicheService = {
       case 'Leads':
         fields = [
           { field_name: 'leadName', field_type: 'text', required: true, display_order: 1 },
-          {
-            field_name: 'businessName',
-            field_type: 'enum',
-            required: false,
-            display_order: 2,
-            field_options: { values: ['instagram', 'twitter', 'website', 'email', 'whatsapp', 'linkedin'] }
-          },
-          { field_name: 'websiteLink', field_type: 'url', required: false, display_order: 3 },
-          { field_name: 'country', field_type: 'text', required: false, display_order: 4 },
+          { field_name: 'businessName', field_type: 'text', required: false, display_order: 2 },
+          { field_name: 'socialLink', field_type: 'url', required: false, display_order: 3 },
+          { field_name: 'websiteLink', field_type: 'url', required: false, display_order: 4 },
+          { field_name: 'country', field_type: 'text', required: false, display_order: 5 },
           {
             field_name: 'leadQuality',
             field_type: 'enum',
             required: false,
-            display_order: 5,
+            display_order: 6,
             field_options: { values: ['hot', 'warm', 'cold'] }
           },
-          { field_name: 'firstDM', field_type: 'date', required: false, display_order: 6 },
-          { field_name: 'lastMessageDate', field_type: 'date', required: false, display_order: 7 },
-          { field_name: 'nextFollowUpDate', field_type: 'date', required: false, display_order: 8 },
-          { field_name: 'followUpCount', field_type: 'number', required: false, display_order: 9 },
+          { field_name: 'firstDM', field_type: 'date', required: false, display_order: 7 },
+          { field_name: 'lastMessageDate', field_type: 'date', required: false, display_order: 8 },
+          { field_name: 'nextFollowUpDate', field_type: 'date', required: false, display_order: 9 },
+          { field_name: 'followUpCount', field_type: 'number', required: false, display_order: 10 },
           {
             field_name: 'outreachType',
             field_type: 'enum',
             required: false,
-            display_order: 10,
+            display_order: 11,
             field_options: { values: ['cold_dm', 'cold_email', 'follow_up', 'voice_note', 'comment_to_dm', 'story_reply'] }
           },
           {
             field_name: 'status',
             field_type: 'enum',
             required: false,
-            display_order: 11,
+            display_order: 13,
             field_options: { values: ['lead', 'contacted', 'replied', 'call_scheduled', 'proposal_sent', 'closed_won', 'closed_lost'] }
           },
           {
             field_name: 'offerType',
             field_type: 'enum',
             required: false,
-            display_order: 12,
+            display_order: 14,
             field_options: { values: ['white', 'grey'] }
           },
-          { field_name: 'painPoint', field_type: 'longtext', required: false, display_order: 13 },
+          { field_name: 'painPoint', field_type: 'longtext', required: false, display_order: 15 },
           {
             field_name: 'revenuePotential',
             field_type: 'enum',
             required: false,
-            display_order: 14,
+            display_order: 16,
             field_options: { values: ['₹20k-40k', '₹40k-80k', '₹1L-2L+'] }
           },
-          { field_name: 'notes', field_type: 'longtext', required: false, display_order: 15 },
-          { field_name: 'replied', field_type: 'boolean', required: false, display_order: 16 }
+          { field_name: 'notes', field_type: 'longtext', required: false, display_order: 17 },
+          { field_name: 'replied', field_type: 'boolean', required: false, display_order: 18 }
         ];
         break;
 

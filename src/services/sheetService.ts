@@ -136,11 +136,11 @@ export const sheetService = {
     }));
   },
 
-  async createRow(sheetId: string, values: Record<string, string>): Promise<void> {
+  async createRow(sheetId: string, values: Record<string, string>): Promise<SheetRow> {
     const { data: row, error: rowError } = await supabase
       .from('sheet_rows')
       .insert({ sheet_id: sheetId, updated_at: new Date().toISOString() })
-      .select('id')
+      .select('id, sheet_id, created_at, updated_at')
       .single();
 
     if (rowError) throw rowError;
@@ -159,6 +159,12 @@ export const sheetService = {
 
       if (valuesError) throw valuesError;
     }
+
+    // Return the created row with values
+    return {
+      ...row,
+      values: values
+    };
   },
 
   async updateRow(rowId: string, values: Record<string, string>): Promise<void> {

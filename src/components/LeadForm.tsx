@@ -28,6 +28,8 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
       platform: 'Business Name', // Backward compatibility
       leadName: 'Lead Name',
       lead_name: 'Lead Name',
+      socialLink: 'Social',
+      social_link: 'Social',
       websiteLink: 'Website',
       website_link: 'Website',
       profileLink: 'Website', // Backward compatibility
@@ -225,11 +227,24 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
     return tooltips[fieldName] || '';
   };
 
+  // Priority fields (shown first)
+  const priorityFields = [
+    'leadName',
+    'businessName',
+    'platform', // Backward compatibility
+    'socialLink',
+    'social_link',
+    'websiteLink',
+    'profileLink', // Backward compatibility
+  ];
+
   // Left column fields
   const leftFields = [
     'leadName',
     'businessName',
     'platform', // Backward compatibility
+    'socialLink',
+    'social_link',
     'websiteLink',
     'profileLink', // Backward compatibility
     'country',
@@ -255,6 +270,7 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
   const fullWidthFields = ['painPoint', 'notes'];
 
   // Organize ALL fields into categories
+  const priorityFieldsList: SheetField[] = [];
   const leftColumnFields: SheetField[] = [];
   const rightColumnFields: SheetField[] = [];
   const checkboxFieldsList: SheetField[] = [];
@@ -263,7 +279,9 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
 
   // Sort ALL fields from database into their categories
   fields.forEach(field => {
-    if (field.field_type === 'boolean') {
+    if (priorityFields.includes(field.field_name)) {
+      priorityFieldsList.push(field);
+    } else if (field.field_type === 'boolean') {
       checkboxFieldsList.push(field);
     } else if (field.field_type === 'longtext' && (field.field_name === 'painPoint' || field.field_name === 'notes')) {
       fullWidthFieldsList.push(field);
@@ -281,6 +299,9 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
     }
   });
 
+  // Sort priority fields by display_order
+  priorityFieldsList.sort((a, b) => a.display_order - b.display_order);
+
   // Sort all columns by display_order
   leftColumnFields.sort((a, b) => a.display_order - b.display_order);
   rightColumnFields.sort((a, b) => a.display_order - b.display_order);
@@ -294,6 +315,20 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
 
   return (
     <div className="space-y-6">
+      {/* Priority Fields Section - Lead Name, Business Name, Social, Website */}
+      <div>
+        <h3 className="text-sm font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
+          Basic Information
+        </h3>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+          {priorityFieldsList.map(field => (
+            <div key={field.id}>
+              {renderField(field)}
+            </div>
+          ))}
+        </div>
+      </div>
+
       {/* Lead Details Section */}
       <div>
         <h3 className="text-sm font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
@@ -301,7 +336,7 @@ export function LeadForm({ fields, values, onChange, rowId }: LeadFormProps) {
         </h3>
         <div className="grid grid-cols-2 gap-x-6 gap-y-0">
           <div className="space-y-4">
-            {leftColumnFields.map(field => renderField(field))}
+            {leftColumnFields.filter(f => !priorityFields.includes(f.field_name)).map(field => renderField(field))}
             {otherLeftFields.map(field => (
               <div key={field.id}>
                 {renderField(field)}

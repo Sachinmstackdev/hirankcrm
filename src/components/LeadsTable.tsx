@@ -10,6 +10,38 @@ interface LeadsTableProps {
   onDelete: (rowId: string) => void;
 }
 
+// Unified columns array in EXACT order
+const UNIFIED_COLUMNS = [
+  'leadName',
+  'businessName',
+  'social',
+  'profileLink',
+  'country',
+  'leadQuality',
+  'outreachType',
+  'offerType',
+  'firstDM',
+  'lastMessageDate',
+  'nextFollowUpDate',
+  'followUpCount',
+  'status',
+  'revenuePotential',
+  'painPoint',
+  'notes',
+  'replied',
+  'actions',
+] as const;
+
+type ColumnKey = typeof UNIFIED_COLUMNS[number];
+
+interface ColumnConfig {
+  key: ColumnKey;
+  label: string;
+  width: string;
+  getValue: (row: SheetRow) => string;
+  render?: (value: string, row: SheetRow) => React.ReactNode;
+}
+
 export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) {
   const today = new Date().toISOString().split('T')[0];
   const [socialProfilesMap, setSocialProfilesMap] = useState<Record<string, SocialProfile[]>>({});
@@ -36,9 +68,6 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
       loadSocialProfiles();
     }
   }, [rows]);
-
-  // Check if any row has social profiles
-  const hasSocialProfiles = Object.values(socialProfilesMap).some(profiles => profiles.length > 0);
 
   const getStatusColor = (status: string) => {
     const colors: Record<string, string> = {
@@ -71,7 +100,7 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
   };
 
   const getRowHighlight = (row: SheetRow) => {
-    const nextFollowUp = row.values.nextFollowUpDate;
+    const nextFollowUp = row.values.nextFollowUpDate || row.values.next_follow_up_date;
     if (nextFollowUp && nextFollowUp < today) {
       return 'bg-red-50';
     }
@@ -82,7 +111,7 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
   };
 
   const shouldShowWarning = (row: SheetRow) => {
-    const followUpCount = parseInt(row.values.followUpCount || '0') || 0;
+    const followUpCount = parseInt(row.values.followUpCount || row.values.follow_up_count || '0') || 0;
     const replied = row.values.replied === 'true';
     return followUpCount >= 3 && !replied;
   };
@@ -101,76 +130,216 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
     return text.length > length ? text.substring(0, length) + '...' : text;
   };
 
-  // Define column order - ALL fields must be included
-  // Support both 'businessName' (new) and 'platform' (old) for backward compatibility
-  const columnOrder = [
-    'leadName',
-    'businessName',
-    'platform', // Backward compatibility
-    'websiteLink',
-    'profileLink', // Backward compatibility - will display as "Website"
-    'country',
-    'leadQuality',
-    'outreachType',
-    'offerType',
-    'firstDM',
-    'lastMessageDate',
-    'nextFollowUpDate',
-    'followUpCount',
-    'status',
-    'revenuePotential',
-    'painPoint',
-    'notes',
-    'replied',
-  ];
-
-  // Get all fields in the specified order, including any fields not in the order
-  const orderedFields: SheetField[] = [];
-  const processedFieldNames = new Set<string>();
-
-  // Add fields in specified order
-  columnOrder.forEach(fieldName => {
-    // Skip profileLink if websiteLink already exists
-    if (fieldName === 'profileLink' && processedFieldNames.has('websiteLink')) {
-      return;
+  // Helper to get field value with backward compatibility
+  const getFieldValue = (row: SheetRow, fieldName: string): string => {
+    // Check new field name first, then old variants
+    if (fieldName === 'businessName') {
+      return row.values.businessName || row.values.business_name || row.values.platform || '';
     }
-    const field = fields.find(f => f.field_name === fieldName);
-    if (field) {
-      orderedFields.push(field);
-      processedFieldNames.add(fieldName);
+    if (fieldName === 'profileLink') {
+      return row.values.websiteLink || row.values.website_link || row.values.profileLink || row.values.profile_link || '';
     }
-  });
-
-  // Add any remaining fields that weren't in the order
-  fields.forEach(field => {
-    if (!processedFieldNames.has(field.field_name)) {
-      orderedFields.push(field);
+    // For other fields, check both camelCase and snake_case
+    const variants = [
+      fieldName,
+      fieldName.replace(/([A-Z])/g, '_$1').toLowerCase(),
+      fieldName.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()),
+    ];
+    for (const variant of variants) {
+      if (row.values[variant] !== undefined && row.values[variant] !== null && row.values[variant] !== '') {
+        return String(row.values[variant]);
+      }
     }
-  });
-
-  const getColumnWidth = (fieldName: string) => {
-    const widths: Record<string, string> = {
-      leadName: 'w-[160px]',
-      businessName: 'w-[120px]',
-      platform: 'w-[120px]', // Backward compatibility
-      websiteLink: 'w-[200px]',
-      profileLink: 'w-[200px]', // Backward compatibility
-      country: 'w-[120px]',
-      leadQuality: 'w-[120px]',
-      outreachType: 'w-[150px]',
-      offerType: 'w-[120px]',
-      firstDM: 'w-[140px]',
-      lastMessageDate: 'w-[140px]',
-      nextFollowUpDate: 'w-[140px]',
-      followUpCount: 'w-[120px]',
-      status: 'w-[140px]',
-      revenuePotential: 'w-[160px]',
-      painPoint: 'w-[220px]',
-      notes: 'w-[220px]',
-      replied: 'w-[100px]',
-    };
-    return widths[fieldName] || 'w-auto';
+    return '';
   };
+
+  // Build unified columns configuration
+  const columns: ColumnConfig[] = UNIFIED_COLUMNS.map((key): ColumnConfig => {
+    const baseConfig: ColumnConfig = {
+      key,
+      label: key === 'leadName' ? 'Lead Name' :
+             key === 'businessName' ? 'Business Name' :
+             key === 'social' ? 'Social' :
+             key === 'profileLink' ? 'Website' :
+             key === 'leadQuality' ? 'Lead Quality' :
+             key === 'outreachType' ? 'Outreach Type' :
+             key === 'offerType' ? 'Offer Type' :
+             key === 'firstDM' ? 'First DM' :
+             key === 'lastMessageDate' ? 'Last Message Date' :
+             key === 'nextFollowUpDate' ? 'Next Follow-Up' :
+             key === 'followUpCount' ? 'Follow-Up Count' :
+             key === 'revenuePotential' ? 'Revenue Potential' :
+             key === 'painPoint' ? 'Pain Point' :
+             key === 'actions' ? 'Actions' :
+             key.replace(/([A-Z])/g, ' $1').replace(/^./, str => str.toUpperCase()),
+      width: key === 'leadName' ? 'w-[160px]' :
+             key === 'businessName' ? 'w-[120px]' :
+             key === 'social' ? 'w-[220px]' :
+             key === 'profileLink' ? 'w-[200px]' :
+             key === 'country' ? 'w-[120px]' :
+             key === 'leadQuality' ? 'w-[120px]' :
+             key === 'outreachType' ? 'w-[150px]' :
+             key === 'offerType' ? 'w-[120px]' :
+             key === 'firstDM' ? 'w-[140px]' :
+             key === 'lastMessageDate' ? 'w-[140px]' :
+             key === 'nextFollowUpDate' ? 'w-[140px]' :
+             key === 'followUpCount' ? 'w-[120px]' :
+             key === 'status' ? 'w-[140px]' :
+             key === 'revenuePotential' ? 'w-[160px]' :
+             key === 'painPoint' ? 'w-[220px]' :
+             key === 'notes' ? 'w-[220px]' :
+             key === 'replied' ? 'w-[100px]' :
+             key === 'actions' ? 'w-[100px]' : 'w-auto',
+      getValue: (row) => getFieldValue(row, key),
+    };
+
+    // Add custom renderers for specific columns
+    if (key === 'status') {
+      baseConfig.render = (value) => {
+        if (!value) return <span className="text-gray-400">-</span>;
+        return (
+          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(value)}`}>
+            {value.replace(/_/g, ' ')}
+          </span>
+        );
+      };
+    } else if (key === 'leadQuality') {
+      baseConfig.render = (value) => {
+        if (!value) return <span className="text-gray-400">-</span>;
+        return (
+          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getQualityColor(value)}`}>
+            {value}
+          </span>
+        );
+      };
+    } else if (key === 'outreachType') {
+      baseConfig.render = (value) => {
+        if (!value) return <span className="text-gray-400">-</span>;
+        return (
+          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getOutreachTypeColor(value)}`}>
+            {value.replace(/_/g, ' ')}
+          </span>
+        );
+      };
+    } else if (key === 'offerType') {
+      baseConfig.render = (value) => {
+        if (!value) return <span className="text-gray-400">-</span>;
+        return (
+          <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getOfferTypeColor(value)}`}>
+            {value}
+          </span>
+        );
+      };
+    } else if (key === 'social') {
+      baseConfig.getValue = () => '';
+      baseConfig.render = (_, row) => {
+        const profiles = socialProfilesMap[row.id] || [];
+        if (profiles.length === 0) {
+          return <span className="text-gray-400">-</span>;
+        }
+        return (
+          <div className="flex flex-wrap gap-1.5" onClick={(e) => e.stopPropagation()}>
+            {profiles.map((profile) => {
+              const url = profile.profile_link.startsWith('http://') || profile.profile_link.startsWith('https://') 
+                ? profile.profile_link 
+                : `https://${profile.profile_link}`;
+              return (
+                <a
+                  key={profile.id}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs hover:bg-blue-100 transition-colors cursor-pointer border border-blue-200 hover:border-blue-300"
+                  title={`${profile.platform}: ${profile.profile_link}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.open(url, '_blank', 'noopener,noreferrer');
+                  }}
+                >
+                  <ExternalLink className="w-3 h-3 flex-shrink-0" />
+                  <span className="truncate max-w-[120px] capitalize">{profile.platform}</span>
+                </a>
+              );
+            })}
+          </div>
+        );
+      };
+    } else if (key === 'profileLink') {
+      baseConfig.render = (value) => {
+        if (!value) return <span className="text-gray-400">-</span>;
+        const url = value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`;
+        return (
+          <div onClick={(e) => e.stopPropagation()}>
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 hover:underline transition-all font-semibold cursor-pointer px-3 py-1.5 rounded-md hover:bg-blue-50 border border-blue-200 hover:border-blue-300"
+              title={`Click to open website: ${value}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                window.open(url, '_blank', 'noopener,noreferrer');
+              }}
+            >
+              <ExternalLink className="w-4 h-4 flex-shrink-0" />
+              <span className="truncate max-w-[180px]">{value}</span>
+            </a>
+          </div>
+        );
+      };
+    } else if (key === 'painPoint' || key === 'notes') {
+      baseConfig.render = (value) => {
+        const truncated = truncate(value, 25);
+        if (!value || truncated === '-') return <span className="text-gray-400">-</span>;
+        return (
+          <div className="group relative">
+            <span className="block truncate max-w-[200px]">{truncated}</span>
+            {value && value.length > 25 && (
+              <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block z-20 pointer-events-none">
+                <div className="bg-gray-900 text-white text-xs rounded py-2 px-3 max-w-xs shadow-lg whitespace-normal">
+                  {value}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      };
+    } else if (key === 'firstDM' || key === 'lastMessageDate' || key === 'nextFollowUpDate') {
+      baseConfig.render = (value) => formatDate(value);
+    } else if (key === 'replied') {
+      baseConfig.render = (value) => {
+        return value === 'true' ? (
+          <CheckCircle2 className="w-5 h-5 text-green-600" title="Replied" />
+        ) : (
+          <Circle className="w-5 h-5 text-gray-300" title="Not replied" />
+        );
+      };
+    } else if (key === 'actions') {
+      baseConfig.getValue = () => '';
+      baseConfig.render = (_, row) => {
+        return (
+          <div className="flex items-center justify-end gap-2">
+            <button
+              onClick={() => onEdit(row)}
+              className="text-blue-600 hover:text-blue-900 transition-colors p-1.5 hover:bg-blue-50 rounded"
+              title="Edit lead"
+            >
+              <Edit2 className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => onDelete(row.id)}
+              className="text-red-600 hover:text-red-900 transition-colors p-1.5 hover:bg-red-50 rounded"
+              title="Delete lead"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
+        );
+      };
+    }
+
+    return baseConfig;
+  });
 
   if (rows.length === 0) {
     return (
@@ -185,47 +354,25 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
       <table className="" style={{ width: 'max-content', minWidth: '100%' }}>
         <thead className="bg-gray-50">
           <tr>
-            {orderedFields.map((field) => (
+            {columns.map((column) => (
               <th
-                key={field.id}
-                className={`px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider ${getColumnWidth(field.field_name)} ${
-                  field.field_name === 'leadName' ? 'sticky left-0 bg-gray-50 z-10 shadow-sm' : ''
-                }`}
+                key={column.key}
+                className={`px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider ${column.width} ${
+                  column.key === 'leadName' ? 'sticky left-0 bg-gray-50 z-10 shadow-sm' : ''
+                } ${column.key === 'actions' ? 'text-right sticky right-0 bg-gray-50 z-10 shadow-sm' : ''}`}
               >
-                <div className="flex items-center gap-1.5">
-                  {field.field_name === 'nextFollowUpDate' && <Calendar className="w-3 h-3 text-gray-500" />}
-                  {field.field_name === 'notes' && <FileText className="w-3 h-3 text-gray-500" />}
-                  {(field.field_name === 'websiteLink' || field.field_name === 'website_link' || field.field_name === 'profileLink' || field.field_name === 'profile_link') && <ExternalLink className="w-3 h-3 text-gray-500" />}
-                  <span>
-                    {field.field_name === 'businessName' || field.field_name === 'business_name' || field.field_name === 'platform' ? 'Business Name' :
-                     field.field_name === 'leadName' || field.field_name === 'lead_name' ? 'Lead Name' :
-                     field.field_name === 'websiteLink' || field.field_name === 'website_link' || field.field_name === 'profileLink' || field.field_name === 'profile_link' ? 'Website' :
-                     field.field_name === 'leadQuality' || field.field_name === 'lead_quality' ? 'Lead Quality' :
-                     field.field_name === 'firstDM' || field.field_name === 'first_dm' ? 'First DM' :
-                     field.field_name === 'lastMessageDate' || field.field_name === 'last_message_date' ? 'Last Message Date' :
-                     field.field_name === 'nextFollowUpDate' || field.field_name === 'next_follow_up_date' ? 'Next Follow-Up Date' :
-                     field.field_name === 'followUpCount' || field.field_name === 'follow_up_count' ? 'Follow-Up Count' :
-                     field.field_name === 'outreachType' || field.field_name === 'outreach_type' ? 'Outreach Type' :
-                     field.field_name === 'offerType' || field.field_name === 'offer_type' ? 'Offer Type' :
-                     field.field_name === 'revenuePotential' || field.field_name === 'revenue_potential' ? 'Revenue Potential' :
-                     field.field_name === 'painPoint' || field.field_name === 'pain_point' ? 'Pain Point' :
-                     field.field_name.replace(/([A-Z])/g, ' $1').replace(/_/g, ' ').replace(/^./, str => str.toUpperCase()).trim()}
-                  </span>
+                <div className={`flex items-center gap-1.5 ${column.key === 'actions' ? 'justify-end' : ''}`}>
+                  {column.key === 'nextFollowUpDate' && <Calendar className="w-3 h-3 text-gray-500" />}
+                  {column.key === 'notes' && <FileText className="w-3 h-3 text-gray-500" />}
+                  {(column.key === 'profileLink' || column.key === 'social') && <ExternalLink className="w-3 h-3 text-gray-500" />}
+                  <span>{column.label}</span>
                 </div>
               </th>
             ))}
-            {hasSocialProfiles && (
-              <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider w-[200px]">
-                Social Profiles
-              </th>
-            )}
-            <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 uppercase tracking-wider sticky right-0 bg-gray-50 z-10 shadow-sm min-w-[100px]">
-              Actions
-            </th>
           </tr>
         </thead>
         <tbody className="bg-white">
-          {rows.map((row, index) => {
+          {rows.map((row) => {
             const highlight = getRowHighlight(row);
             const warning = shouldShowWarning(row);
             return (
@@ -233,135 +380,33 @@ export function LeadsTable({ fields, rows, onEdit, onDelete }: LeadsTableProps) 
                 key={row.id}
                 className={`hover:bg-gray-50 transition-colors ${highlight} bg-white`}
               >
-                {orderedFields.map((field) => {
-                  const value = row.values[field.field_name] || '';
-                  const cellKey = `${row.id}-${field.id}`;
-
+                {columns.map((column) => {
+                  const value = column.getValue(row);
+                  const cellKey = `${row.id}-${column.key}`;
+                  
                   return (
                     <td
                       key={cellKey}
-                      className={`px-4 py-3 text-sm text-gray-900 ${getColumnWidth(field.field_name)} ${
-                        field.field_name === 'leadName' ? 'sticky left-0 bg-inherit z-10 font-medium whitespace-nowrap shadow-sm' : 
-                        field.field_name === 'websiteLink' || field.field_name === 'website_link' || field.field_name === 'profileLink' || field.field_name === 'profile_link' ? 'whitespace-normal' :
-                        field.field_name === 'painPoint' || field.field_name === 'notes' ? 'whitespace-normal' : 'whitespace-nowrap'
+                      className={`px-4 py-3 text-sm text-gray-900 ${column.width} ${
+                        column.key === 'leadName' ? 'sticky left-0 bg-inherit z-10 font-medium whitespace-nowrap shadow-sm' : 
+                        column.key === 'actions' ? 'text-right sticky right-0 bg-inherit z-10 whitespace-nowrap shadow-sm' :
+                        column.key === 'social' || column.key === 'profileLink' ? 'whitespace-normal' :
+                        column.key === 'painPoint' || column.key === 'notes' ? 'whitespace-normal' : 'whitespace-nowrap'
                       }`}
                     >
-                      {field.field_name === 'status' && value ? (
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getStatusColor(value)}`}>
-                          {value.replace(/_/g, ' ')}
-                        </span>
-                      ) : field.field_name === 'leadQuality' && value ? (
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getQualityColor(value)}`}>
-                          {value}
-                        </span>
-                      ) : field.field_name === 'outreachType' && value ? (
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getOutreachTypeColor(value)}`}>
-                          {value.replace(/_/g, ' ')}
-                        </span>
-                      ) : field.field_name === 'offerType' && value ? (
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${getOfferTypeColor(value)}`}>
-                          {value}
-                        </span>
-                      ) : (field.field_name === 'websiteLink' || field.field_name === 'website_link' || field.field_name === 'profileLink' || field.field_name === 'profile_link') && value ? (
-                        <div onClick={(e) => e.stopPropagation()}>
-                          <a
-                            href={value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-800 hover:underline transition-all font-semibold cursor-pointer px-3 py-1.5 rounded-md hover:bg-blue-50 border border-blue-200 hover:border-blue-300"
-                            title={`Click to open website: ${value}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const url = value.startsWith('http://') || value.startsWith('https://') ? value : `https://${value}`;
-                              window.open(url, '_blank', 'noopener,noreferrer');
-                            }}
-                          >
-                            <ExternalLink className="w-4 h-4 flex-shrink-0" />
-                            <span className="truncate max-w-[180px]">{value}</span>
-                          </a>
-                        </div>
-                      ) : field.field_name === 'replied' ? (
-                        value === 'true' ? (
-                          <CheckCircle2 className="w-5 h-5 text-green-600" title="Replied" />
-                        ) : (
-                          <Circle className="w-5 h-5 text-gray-300" title="Not replied" />
-                        )
-                      ) : field.field_name === 'painPoint' || field.field_name === 'notes' ? (
-                        <div className="group relative">
-                          <span className="block truncate max-w-[200px]">{truncate(value, 25)}</span>
-                          {value && value.length > 25 && (
-                            <div className="absolute left-0 bottom-full mb-2 hidden group-hover:block z-20 pointer-events-none">
-                              <div className="bg-gray-900 text-white text-xs rounded py-2 px-3 max-w-xs shadow-lg whitespace-normal">
-                                {value}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      ) : field.field_type === 'date' ? (
-                        formatDate(value)
-                      ) : field.field_type === 'boolean' && field.field_name !== 'replied' ? (
-                        value === 'true' ? (
-                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                            Yes
-                          </span>
-                        ) : (
-                          <span className="text-gray-400">-</span>
-                        )
+                      {column.render ? (
+                        column.render(value, row)
                       ) : value ? (
                         value
                       ) : (
                         <span className="text-gray-400">-</span>
                       )}
-                      {field.field_name === 'leadName' && warning && (
+                      {column.key === 'leadName' && warning && (
                         <AlertTriangle className="w-4 h-4 text-orange-500 inline-block ml-2" title="3+ follow-ups without reply" />
                       )}
                     </td>
                   );
                 })}
-                {hasSocialProfiles && (
-                  <td className="px-4 py-3 text-sm text-gray-900 w-[200px]" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex flex-wrap gap-1.5">
-                      {socialProfilesMap[row.id]?.map((profile) => (
-                        <a
-                          key={profile.id}
-                          href={profile.profile_link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-1 bg-blue-50 text-blue-700 rounded text-xs hover:bg-blue-100 transition-colors cursor-pointer"
-                          title={`${profile.platform}: ${profile.profile_link}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            window.open(profile.profile_link, '_blank', 'noopener,noreferrer');
-                          }}
-                        >
-                          <ExternalLink className="w-3 h-3" />
-                          <span className="truncate max-w-[120px]">{profile.platform}</span>
-                        </a>
-                      ))}
-                      {(!socialProfilesMap[row.id] || socialProfilesMap[row.id].length === 0) && (
-                        <span className="text-gray-400 text-xs">-</span>
-                      )}
-                    </div>
-                  </td>
-                )}
-                <td className="px-4 py-3 text-right text-sm font-medium sticky right-0 bg-inherit z-10 whitespace-nowrap w-[100px] shadow-sm">
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      onClick={() => onEdit(row)}
-                      className="text-blue-600 hover:text-blue-900 transition-colors p-1.5 hover:bg-blue-50 rounded"
-                      title="Edit lead"
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => onDelete(row.id)}
-                      className="text-red-600 hover:text-red-900 transition-colors p-1.5 hover:bg-red-50 rounded"
-                      title="Delete lead"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
               </tr>
             );
           })}

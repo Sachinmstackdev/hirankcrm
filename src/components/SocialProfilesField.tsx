@@ -124,11 +124,13 @@ export function SocialProfilesField({ rowId }: SocialProfilesFieldProps) {
       ) : (
         <div className="bg-blue-50 p-3 rounded border border-blue-200 space-y-2">
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Platform</label>
+            <label htmlFor="social-platform-select" className="block text-xs font-medium text-gray-700 mb-1">Platform</label>
             <select
+              id="social-platform-select"
               value={newPlatform}
               onChange={(e) => setNewPlatform(e.target.value)}
               className="w-full px-2 py-1.5 border border-gray-300 rounded text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              aria-label="Select social media platform"
             >
               {SOCIAL_PLATFORMS.map(platform => (
                 <option key={platform.value} value={platform.value}>

@@ -47,7 +47,56 @@ export function LeadsView({ sheet, nicheId }: LeadsViewProps) {
         sheetService.getFields(sheet.id),
         sheetService.getRows(sheet.id)
       ]);
-      setFields(fieldsData);
+      
+      // Fix businessName field if it's still an enum
+      const businessNameField = fieldsData.find(f => 
+        (f.field_name === 'businessName' || f.field_name === 'platform') && 
+        f.field_type === 'enum'
+      );
+      
+      if (businessNameField) {
+        try {
+          await sheetService.updateField(businessNameField.id, {
+            field_type: 'text',
+            field_options: {}
+          });
+          // Reload fields after update
+          const updatedFields = await sheetService.getFields(sheet.id);
+          setFields(updatedFields);
+        } catch (error) {
+          console.error('Error updating businessName field:', error);
+          setFields(fieldsData);
+        }
+      } else {
+        setFields(fieldsData);
+      }
+      
+      // Add socialLink field if it doesn't exist (for existing Leads sheets)
+      const socialLinkField = fieldsData.find(f => f.field_name === 'socialLink');
+      if (!socialLinkField && sheet.sheet_name === 'Leads') {
+        try {
+          // Find the display_order for websiteLink to place socialLink before it
+          const websiteLinkField = fieldsData.find(f => 
+            f.field_name === 'websiteLink' || f.field_name === 'profileLink'
+          );
+          const displayOrder = websiteLinkField ? websiteLinkField.display_order : 3;
+          
+          await sheetService.createField({
+            sheet_id: sheet.id,
+            field_name: 'socialLink',
+            field_type: 'url',
+            required: false,
+            display_order: displayOrder,
+            field_options: {}
+          });
+          // Reload fields after adding
+          const updatedFields = await sheetService.getFields(sheet.id);
+          setFields(updatedFields);
+        } catch (error) {
+          console.error('Error adding socialLink field:', error);
+        }
+      }
+      
       setRows(rowsData);
     } catch (error) {
       console.error('Error loading leads:', error);
@@ -117,10 +166,26 @@ export function LeadsView({ sheet, nicheId }: LeadsViewProps) {
   const handleAddRow = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await sheetService.createRow(sheet.id, formValues);
+      const newRow = await sheetService.createRow(sheet.id, formValues);
       await loadData();
       setFormValues({});
       setShowAddModal(false);
+      // Automatically open edit modal to add social profiles
+      if (newRow && newRow.id) {
+        // Find the newly created row from the reloaded data
+        const updatedRows = await sheetService.getRows(sheet.id);
+        const createdRow = updatedRows.find(r => r.id === newRow.id);
+        if (createdRow) {
+          setEditingRow(createdRow);
+          // Populate form values for editing
+          const allFormValues: Record<string, string> = {};
+          fields.forEach(field => {
+            allFormValues[field.field_name] = createdRow.values[field.field_name] || '';
+          });
+          setFormValues(allFormValues);
+          setShowEditModal(true);
+        }
+      }
     } catch (error) {
       console.error('Error creating lead:', error);
       alert('Failed to create lead');
